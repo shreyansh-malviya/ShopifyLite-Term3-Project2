@@ -1,35 +1,35 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useProducts } from '../hooks/useProducts';
 import { useDebounce } from '../hooks/useDebounce';
 import ProductCard from '../components/ProductCard';
 import SearchBar from '../components/SearchBar';
 
 const Products = () => {
-    const { products, categories, loading, error } = useProducts();
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('');
     const [sortBy, setSortBy] = useState('');
     const [priceRange, setPriceRange] = useState('');
 
-    const debouncedSearchTerm = useDebounce(searchTerm, 300);
+    // Pagination state
+    const [page, setPage] = useState(1);
+    const limit = 12;
+
+    const debouncedSearchTerm = useDebounce(searchTerm, 1000); // reduced debounce for better UX
+
+    // Reset page to 1 when search or category changes
+    useEffect(() => {
+        setPage(1);
+    }, [debouncedSearchTerm, selectedCategory]);
+
+    // Fetch data using the customized hook
+    const { products, categories, totalProducts, loading, error } = useProducts(selectedCategory, debouncedSearchTerm, page, limit);
 
     const filteredAndSortedProducts = useMemo(() => {
         if (!products) return [];
 
         let result = [...products];
 
-        // Filter by search
-        if (debouncedSearchTerm.trim()) {
-            const lowerSearch = debouncedSearchTerm.toLowerCase();
-            result = result.filter(p => p.title.toLowerCase().includes(lowerSearch) || p.description.toLowerCase().includes(lowerSearch));
-        }
-
-        // Filter by Category
-        if (selectedCategory) {
-            result = result.filter(p => p.category === selectedCategory);
-        }
-
-        // Filter by Price Range
+        // Filter by Price Range (Client Side)
         if (priceRange) {
             const [min, max] = priceRange.split('-').map(Number);
             result = result.filter(p => {
@@ -44,15 +44,17 @@ const Products = () => {
         } else if (sortBy === 'price_desc') {
             result.sort((a, b) => b.price - a.price);
         } else if (sortBy === 'rating') {
-            result.sort((a, b) => b.rating.rate - a.rating.rate);
+            result.sort((a, b) => b.rating - a.rating);
         } else if (sortBy === 'newest') {
             result.sort((a, b) => b.id - a.id);
         }
 
         return result;
-    }, [products, debouncedSearchTerm, selectedCategory, sortBy, priceRange]);
+    }, [products, sortBy, priceRange]);
 
-    if (loading) {
+    const totalPages = Math.ceil(totalProducts / limit) || 1;
+
+    if (loading && products.length === 0) {
         return (
             <div className="flex justify-center items-center h-64 w-full">
                 <div className="text-brand-blue text-xl font-bold animate-pulse">Loading amazing products...</div>
@@ -75,7 +77,7 @@ const Products = () => {
                 <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
                     <div>
                         <h1 className="text-3xl font-bold text-gray-900 mb-2">Our Collection</h1>
-                        <p className="text-gray-500">Showing {filteredAndSortedProducts.length} products</p>
+                        <p className="text-gray-500">Showing {products?.length || 0} of {totalProducts || 0} products</p>
                     </div>
                     <div className="flex-1 max-w-md">
                         <SearchBar
@@ -116,16 +118,16 @@ const Products = () => {
                                         Any Price
                                     </label>
                                     <label className="flex items-center gap-3 cursor-pointer text-gray-700 hover:text-brand-blue font-medium">
-                                        <input type="radio" name="price" checked={priceRange === '0-100'} onChange={() => setPriceRange('0-100')} className="accent-brand-pink w-4 h-4" />
-                                        ₹0 - ₹100
+                                        <input type="radio" name="price" checked={priceRange === '0-4000'} onChange={() => setPriceRange('0-4000')} className="accent-brand-pink w-4 h-4" />
+                                        Under ₹4000
                                     </label>
                                     <label className="flex items-center gap-3 cursor-pointer text-gray-700 hover:text-brand-blue font-medium">
-                                        <input type="radio" name="price" checked={priceRange === '100-500'} onChange={() => setPriceRange('100-500')} className="accent-brand-pink w-4 h-4" />
-                                        ₹100 - ₹500
+                                        <input type="radio" name="price" checked={priceRange === '4000-10000'} onChange={() => setPriceRange('4000-10000')} className="accent-brand-pink w-4 h-4" />
+                                        ₹4000 - ₹10,000
                                     </label>
                                     <label className="flex items-center gap-3 cursor-pointer text-gray-700 hover:text-brand-blue font-medium">
-                                        <input type="radio" name="price" checked={priceRange === '500-1000'} onChange={() => setPriceRange('500-1000')} className="accent-brand-pink w-4 h-4" />
-                                        ₹500 - ₹1000
+                                        <input type="radio" name="price" checked={priceRange === '10000+'} onChange={() => setPriceRange('10000+')} className="accent-brand-pink w-4 h-4" />
+                                        Over ₹10,000
                                     </label>
                                 </div>
                             </div>
@@ -149,24 +151,57 @@ const Products = () => {
                     </div>
 
                     {/* Main Content */}
-                    <div className="flex-1">
-                        {filteredAndSortedProducts.length === 0 ? (
+                    <div className="flex-1 flex flex-col">
+                        {loading && (
+                            <div className="text-center py-10 w-full animate-pulse text-brand-blue font-medium">
+                                Fetching products...
+                            </div>
+                        )}
+
+                        {!loading && filteredAndSortedProducts.length === 0 && (
                             <div className="w-full text-center py-20 bg-white rounded-xl border border-gray-100 shadow-sm">
-                                <h3 className="text-2xl font-bold text-gray-800 mb-2">No products found</h3>
-                                <p className="text-gray-500 mb-6">Try adjusting your filters or search term.</p>
+                                <h3 className="text-2xl font-bold text-gray-800 mb-2">No products found for this page/filter</h3>
+                                <p className="text-gray-500 mb-6">Try adjusting your filters, search term or go back.</p>
                                 <button
-                                    onClick={() => { setSearchTerm(''); setSelectedCategory(''); setPriceRange(''); setSortBy(''); }}
+                                    onClick={() => { setSearchTerm(''); setSelectedCategory(''); setPriceRange(''); setSortBy(''); setPage(1); }}
                                     className="px-6 py-3 bg-brand-blue text-white font-semibold rounded-lg hover:bg-opacity-90 transition-all shadow-md active:scale-95"
                                 >
                                     Reset All Filters
                                 </button>
                             </div>
-                        ) : (
-                            <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                                {filteredAndSortedProducts.map(product => (
-                                    <ProductCard key={product.id} product={product} />
-                                ))}
-                            </div>
+                        )}
+
+                        {filteredAndSortedProducts.length > 0 && (
+                            <>
+                                <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+                                    {filteredAndSortedProducts.map(product => (
+                                        <ProductCard key={product.id} product={product} />
+                                    ))}
+                                </div>
+
+                                {/* Pagination Controls */}
+                                {totalPages > 1 && (
+                                    <div className="flex items-center justify-center gap-4 mt-12 bg-white flex-wrap py-4 px-6 rounded-xl border border-gray-100 shadow-sm w-fit mx-auto">
+                                        <button
+                                            onClick={() => setPage(p => Math.max(1, p - 1))}
+                                            disabled={page === 1}
+                                            className="px-4 py-2 bg-gray-50 text-gray-700 font-semibold rounded-lg disabled:opacity-50 hover:bg-gray-100 transition-colors"
+                                        >
+                                            Previous
+                                        </button>
+                                        <div className="font-medium text-gray-600">
+                                            Page <span className="font-bold text-brand-blue">{page}</span> of {totalPages}
+                                        </div>
+                                        <button
+                                            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                                            disabled={page >= totalPages}
+                                            className="px-4 py-2 bg-gray-50 text-gray-700 font-semibold rounded-lg disabled:opacity-50 hover:bg-gray-100 transition-colors"
+                                        >
+                                            Next
+                                        </button>
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
                 </div>

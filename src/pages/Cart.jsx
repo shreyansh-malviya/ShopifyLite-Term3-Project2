@@ -6,6 +6,10 @@ import { FiTrash2, FiMinus, FiPlus, FiShoppingBag, FiArrowRight } from 'react-ic
 const Cart = () => {
     const { cartItems, updateQuantity, removeFromCart, cartTotal } = useCart();
 
+    const tax = cartTotal * 0.08;
+    const finalTotal = cartTotal + tax;
+
+
     if (cartItems.length === 0) {
         return (
             <div className="w-full flex flex-col items-center justify-center py-20 px-4 min-h-[60vh]">
@@ -45,7 +49,7 @@ const Cart = () => {
                                         <div className="sm:col-span-6 flex items-center gap-4 border-b sm:border-b-0 pb-4 sm:pb-0">
                                             <div className="w-20 h-20 sm:w-24 sm:h-24 flex-shrink-0 bg-pink-50 border border-gray-100 rounded-lg p-2 flex items-center justify-center">
                                                 <img
-                                                    src={item.product.image}
+                                                    src={item.product.thumbnail}
                                                     alt={item.product.title}
                                                     className="max-w-full max-h-full object-contain mix-blend-multiply"
                                                 />
